@@ -1,0 +1,11 @@
+{
+  "name": "prompt-contracts",
+  "description": "Stop vibe-prompting. Prompt Contracts enforce GOAL, CONSTRAINTS, FORMAT, and FAILURE CONDITIONS so Claude builds exactly what you mean — not what it guesses.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Silvester Divas"
+  },
+  "repository": "https://github.com/silvesterdivas/prompt-contracts",
+  "license": "MIT",
+  "keywords": ["prompt-engineering", "claude-code", "constraints", "specification"]
+}

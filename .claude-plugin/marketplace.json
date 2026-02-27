@@ -1,0 +1,11 @@
+{
+  "name": "prompt-contracts-marketplace",
+  "owner": { "name": "Silvester Divas" },
+  "plugins": [
+    {
+      "name": "prompt-contracts",
+      "source": "./",
+      "description": "Stop vibe-prompting. Prompt Contracts make Claude build exactly what you mean."
+    }
+  ]
+}
