@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>prompt-contracts — Claude Code Plugin</title>
+<meta name="description" content="Stop vibe-prompting. Prompt Contracts enforce GOAL, CONSTRAINTS, FORMAT, and FAILURE CONDITIONS so Claude builds exactly what you mean — not what it guesses.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root {
+  --ink: #0c0b0a;
+  --paper: #f4f1eb;
+  --paper-dim: #ebe7de;
+  --paper-dark: #ddd8cc;
+  --text: #1a1917;
+  --text-mid: #5c5850;
+  --text-faint: #9a9488;
+  --amber: #c2670a;
+  --amber-bright: #e07a0e;
+  --amber-glow: rgba(194,103,10,0.08);
+  --amber-hot: #ff8c1a;
+  --green: #15803d;
+  --green-bg: rgba(21,128,61,0.06);
+  --green-bright: #22c55e;
+  --rule: #d1ccc2;
+  --rule-dark: #b8b3a7;
+  --mono: 'IBM Plex Mono', 'SF Mono', monospace;
+  --serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html { font-size: 16px; scroll-behavior: smooth; }
+body {
+  background: var(--paper);
+  color: var(--text);
+  font-family: var(--mono);
+  line-height: 1.6;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: radial-gradient(circle, var(--rule) 0.5px, transparent 0.5px);
+  background-size: 24px 24px;
+  opacity: 0.4;
+  pointer-events: none;
+  z-index: 0;
+}
+body::after {
+  content: '';
+  position: fixed;
+  top: 16px; left: 16px; right: 16px; bottom: 16px;
+  border: 1px solid var(--rule);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.3;
+}
+
+/* ── Status bar ── */
+.status-bar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 24px;
+  background: var(--ink); color: var(--paper-dim);
+  font-size: 0.65rem; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase;
+}
+.status-bar__left { display: flex; align-items: center; gap: 12px; }
+.status-bar__dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--amber-hot); box-shadow: 0 0 6px var(--amber-hot);
+  animation: blink 3s ease-in-out infinite;
+}
+.status-bar__right { color: var(--text-faint); letter-spacing: 0.06em; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+/* ── Page ── */
+.page { position: relative; z-index: 1; max-width: 840px; margin: 0 auto; padding: 72px 32px 80px; }
+
+/* ── Header ── */
+.header {
+  padding: 48px 0 0; border-bottom: 2px solid var(--ink); margin-bottom: 48px;
+  animation: revealDown 0.6s var(--ease) both;
+}
+.header__eyebrow {
+  font-size: 0.65rem; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--amber); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+}
+.header__eyebrow::before { content: ''; width: 20px; height: 1.5px; background: var(--amber); }
+.header__title {
+  font-family: var(--serif); font-size: clamp(2.8rem, 6vw, 4.5rem); font-weight: 400;
+  font-style: italic; line-height: 1.05; letter-spacing: -0.03em; color: var(--ink); margin-bottom: 16px;
+}
+.header__title em { font-style: normal; color: var(--amber); }
+.header__desc {
+  font-size: 0.82rem; color: var(--text-mid); line-height: 1.7; max-width: 520px;
+  font-weight: 400;
+}
+.header__actions {
+  display: flex; gap: 12px; padding: 28px 0 32px; flex-wrap: wrap;
+}
+
+/* ── Buttons ── */
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 12px 24px; border: 2px solid var(--ink); background: var(--ink); color: var(--paper);
+  font-family: var(--mono); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.12em;
+  text-transform: uppercase; cursor: pointer; transition: all 0.3s var(--ease);
+  text-decoration: none; position: relative; overflow: hidden;
+}
+.btn::after {
+  content: ''; position: absolute; bottom: 0; left: 0; width: 100%; height: 2px;
+  background: var(--amber-hot); transform: scaleX(0); transform-origin: left;
+  transition: transform 0.4s var(--ease);
+}
+.btn:hover { background: var(--amber); border-color: var(--amber); color: #fff; }
+.btn:hover::after { transform: scaleX(1); }
+.btn:active { transform: scale(0.98); }
+.btn--outline { background: transparent; color: var(--ink); }
+.btn--outline:hover { background: var(--ink); color: var(--paper); }
+
+/* ── Sections ── */
+.section {
+  margin-bottom: 56px;
+  opacity: 0; transform: translateY(20px);
+  transition: opacity 0.5s var(--ease), transform 0.5s var(--ease);
+}
+.section.revealed { opacity: 1; transform: translateY(0); }
+.section__label {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 0.62rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--text-faint); margin-bottom: 20px; padding-bottom: 8px; border-bottom: 1px solid var(--rule);
+}
+.section__label-num { font-size: 0.58rem; color: var(--amber); font-weight: 700; min-width: 22px; }
+.section__title {
+  font-family: var(--serif); font-size: 1.8rem; font-style: italic; color: var(--ink);
+  line-height: 1.2; margin-bottom: 16px;
+}
+.section__text {
+  font-size: 0.82rem; color: var(--text-mid); line-height: 1.8; max-width: 640px;
+}
+
+/* ── Terminal preview ── */
+.terminal {
+  margin: 40px -16px 0; border: 1px solid var(--rule); overflow: hidden;
+  animation: revealDown 0.8s var(--ease) 0.3s both;
+}
+.terminal__chrome {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 16px; background: #1c1f2b; border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.terminal__dots { display: flex; gap: 6px; }
+.terminal__dot { width: 10px; height: 10px; border-radius: 50%; }
+.terminal__dot--red { background: #ff5f57; }
+.terminal__dot--yellow { background: #febc2e; }
+.terminal__dot--green { background: #28c840; }
+.terminal__title {
+  flex: 1; text-align: center; font-size: 0.6rem; color: #6b7280;
+  font-family: var(--mono); letter-spacing: 0.06em;
+}
+.terminal__body {
+  background: #0f1117; padding: 20px 24px; font-family: var(--mono);
+  font-size: 0.72rem; line-height: 1.9; color: #e5e7eb; overflow-x: auto;
+}
+.terminal__body .t-cyan { color: #22d3ee; }
+.terminal__body .t-green { color: #22c55e; }
+.terminal__body .t-amber { color: #fb923c; }
+.terminal__body .t-red { color: #f87171; }
+.terminal__body .t-dim { color: #6b7280; }
+.terminal__body .t-bold { color: #f3f4f6; font-weight: 700; }
+.terminal__body .t-label { color: #a78bfa; font-weight: 600; }
+.terminal__line {
+  opacity: 0; animation: termReveal 0.3s var(--ease) forwards;
+}
+@keyframes termReveal { to { opacity: 1; } }
+
+/* ── Problem grid ── */
+.problem-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px;
+}
+.problem-card {
+  padding: 20px; border: 1px solid var(--rule); background: var(--paper);
+  transition: border-color 0.2s;
+}
+.problem-card:hover { border-color: var(--amber); }
+.problem-card__icon { font-size: 1.2rem; margin-bottom: 8px; }
+.problem-card__title {
+  font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--ink); margin-bottom: 6px;
+}
+.problem-card__desc { font-size: 0.72rem; color: var(--text-mid); line-height: 1.6; }
+
+/* ── Before/After ── */
+.before-after { margin-top: 24px; border: 1px solid var(--rule); overflow: hidden; }
+.before-after__tabs { display: flex; border-bottom: 1px solid var(--rule); }
+.before-after__tab {
+  flex: 1; padding: 10px 16px; text-align: center;
+  font-size: 0.68rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--text-faint); cursor: pointer; transition: all 0.2s;
+  border: none; background: transparent; font-family: var(--mono);
+}
+.before-after__tab.active { background: var(--ink); color: var(--paper); }
+.before-after__tab:not(.active):hover { background: var(--amber-glow); color: var(--amber); }
+.before-after__panel {
+  display: none; padding: 16px 20px;
+  font-size: 0.72rem; line-height: 1.7; color: var(--text-mid);
+  background: #fff; max-height: 220px; overflow-y: auto;
+}
+.before-after__panel.active { display: block; }
+.before-after__panel code { font-family: var(--mono); font-size: 0.68rem; }
+.before-after__panel .line-fail { color: #dc2626; }
+.before-after__panel .line-pass { color: var(--green); }
+.before-after__panel .line-dim { color: var(--text-faint); }
+.before-after__panel .line-label { color: #7c3aed; font-weight: 600; }
+.before-after__meta {
+  padding: 8px 20px; border-top: 1px solid var(--rule);
+  font-size: 0.65rem; color: var(--text-faint); display: flex; justify-content: space-between;
+}
+.before-after__meta .improvement { color: var(--green); font-weight: 600; }
+
+/* ── Components grid ── */
+.components-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px;
+}
+.component-card {
+  padding: 24px 20px; border: 1px solid var(--rule); background: var(--paper);
+  transition: all 0.25s var(--ease); position: relative;
+}
+.component-card:hover { border-color: var(--ink); transform: translateY(-2px); box-shadow: 0 4px 12px rgba(12,11,10,0.06); }
+.component-card__num {
+  font-family: var(--serif); font-size: 2rem; font-style: italic; color: var(--amber);
+  line-height: 1; margin-bottom: 8px;
+}
+.component-card__name {
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--ink); margin-bottom: 8px;
+}
+.component-card__question {
+  font-size: 0.65rem; color: var(--amber); font-style: italic; margin-bottom: 8px;
+}
+.component-card__desc { font-size: 0.7rem; color: var(--text-mid); line-height: 1.6; }
+.component-card__fail {
+  font-size: 0.65rem; color: #dc2626; margin-top: 8px; line-height: 1.5;
+}
+
+/* ── Impact bars ── */
+.impact-list { margin-top: 24px; display: flex; flex-direction: column; gap: 20px; }
+.impact-item__header {
+  display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px;
+}
+.impact-item__label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; color: var(--ink); }
+.impact-item__value { font-size: 0.82rem; font-weight: 700; color: var(--green); }
+.impact-item__bar { height: 8px; background: var(--paper-dark); overflow: hidden; }
+.impact-item__fill {
+  height: 100%; transition: width 1.2s var(--ease); width: 0;
+}
+.impact-item__fill--green { background: var(--green); }
+.impact-item__fill--amber { background: var(--amber); }
+.impact-item__desc { margin-top: 6px; font-size: 0.65rem; color: var(--text-faint); line-height: 1.5; }
+
+/* ── Steps ── */
+.steps { margin-top: 24px; display: flex; flex-direction: column; gap: 0; }
+.step {
+  display: grid; grid-template-columns: 48px 1fr; gap: 0; padding: 24px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.step:first-child { border-top: 1px solid var(--rule); }
+.step__num {
+  font-family: var(--serif); font-size: 1.8rem; font-style: italic; color: var(--amber); line-height: 1;
+}
+.step__title { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; color: var(--ink); margin-bottom: 6px; }
+.step__desc { font-size: 0.72rem; color: var(--text-mid); line-height: 1.7; }
+
+/* ── Code block ── */
+.code-block {
+  margin-top: 12px; border: 1px solid var(--rule); background: var(--ink); color: var(--paper-dim);
+  font-size: 0.72rem; line-height: 1.8; position: relative; overflow: hidden;
+}
+.code-block__header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 16px; border-bottom: 1px solid rgba(255,255,255,0.08);
+  font-size: 0.6rem; color: var(--text-faint); letter-spacing: 0.1em; text-transform: uppercase;
+}
+.code-block__copy {
+  padding: 4px 10px; border: 1px solid rgba(255,255,255,0.15); background: transparent;
+  color: var(--paper-dim); font-family: var(--mono); font-size: 0.6rem; font-weight: 500;
+  letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; transition: all 0.2s;
+}
+.code-block__copy:hover { border-color: var(--amber-hot); color: var(--amber-hot); }
+.code-block__copy.copied { border-color: var(--green-bright); color: var(--green-bright); }
+.code-block__body { padding: 16px 20px; overflow-x: auto; }
+.code-block__body code { font-family: var(--mono); white-space: pre; }
+.code-block__body .comment { color: #6b7280; }
+.code-block__body .command { color: var(--amber-hot); }
+.code-block__body .label { color: #a78bfa; font-weight: 600; }
+.code-block__body .value { color: #86efac; }
+
+/* ── Install section ── */
+.install-section {
+  padding: 32px; border: 2px solid var(--ink); background: var(--paper); margin-top: 24px;
+}
+
+/* ── Scan line ── */
+.scan-line {
+  position: fixed; top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--amber-hot), transparent);
+  z-index: 200; opacity: 0; pointer-events: none;
+}
+.scan-line.active { animation: scanDown 0.8s var(--ease) forwards; }
+@keyframes scanDown { 0%{top:0;opacity:1} 100%{top:100vh;opacity:0} }
+
+/* ── Footer ── */
+.footer {
+  margin-top: 64px; padding: 24px 0; border-top: 1px solid var(--rule);
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+  font-size: 0.65rem; color: var(--text-faint); letter-spacing: 0.04em;
+}
+.footer a { color: var(--text-faint); text-decoration: none; transition: color 0.2s; }
+.footer a:hover { color: var(--amber); }
+.footer__left { display: flex; align-items: center; gap: 8px; }
+.footer__right { display: flex; gap: 16px; }
+
+/* ── Animations ── */
+@keyframes revealDown { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+
+/* ── Responsive ── */
+@media (max-width: 640px) {
+  .page { padding: 64px 20px 60px; }
+  .header__title { font-size: 2.4rem; }
+  .header__actions { flex-direction: column; }
+  .header__actions .btn { width: 100%; justify-content: center; }
+  .problem-grid { grid-template-columns: 1fr; }
+  .components-grid { grid-template-columns: 1fr; }
+  .step { grid-template-columns: 36px 1fr; }
+  .install-section { padding: 20px; }
+  .footer { flex-direction: column; text-align: center; }
+  .terminal { margin: 32px -8px 0; }
+  .terminal__body { padding: 16px 14px; font-size: 0.62rem; line-height: 1.8; }
+}
+</style>
+</head>
+<body>
+
+<div class="scan-line" id="scanLine"></div>
+
+<div class="status-bar">
+  <div class="status-bar__left">
+    <span>prompt-contracts v1.0.0</span>
+    <span class="status-bar__dot"></span>
+    <span>enforcing</span>
+  </div>
+  <div class="status-bar__right">
+    <span>by Silvester Divas</span>
+  </div>
+</div>
+
+<div class="page">
+
+  <!-- Hero -->
+  <header class="header">
+    <div class="header__eyebrow">Claude Code Plugin</div>
+    <h1 class="header__title">Stop vibe-prompting. <em>Ship contracts.</em></h1>
+    <p class="header__desc">60 seconds of specification saves 45 minutes of revert/debug cycles. Prompt Contracts enforce GOAL, CONSTRAINTS, FORMAT, and FAILURE CONDITIONS — so Claude builds exactly what you mean.</p>
+    <div class="header__actions">
+      <a href="#install" class="btn">Install Now</a>
+      <a href="#components" class="btn btn--outline">See the 4 Components</a>
+    </div>
+
+    <!-- Terminal preview -->
+    <div class="terminal" id="terminalPreview">
+      <div class="terminal__chrome">
+        <div class="terminal__dots">
+          <span class="terminal__dot terminal__dot--red"></span>
+          <span class="terminal__dot terminal__dot--yellow"></span>
+          <span class="terminal__dot terminal__dot--green"></span>
+        </div>
+        <span class="terminal__title">prompt-contracts — contract enforced</span>
+      </div>
+      <div class="terminal__body">
+<div class="terminal__line" style="animation-delay:0.4s"><span class="t-dim">Add a subscription system to the app</span></div>
+<div class="terminal__line" style="animation-delay:0.6s">&nbsp;</div>
+<div class="terminal__line" style="animation-delay:0.8s"><span class="t-label">GOAL:</span> <span class="t-bold">Users can subscribe to 3 tiers (free/pro/team),</span></div>
+<div class="terminal__line" style="animation-delay:0.9s"><span class="t-bold">       upgrade instantly, see billing on /settings/billing.</span></div>
+<div class="terminal__line" style="animation-delay:1.0s"><span class="t-bold">       Success = charge on Stripe within 5s of subscribe.</span></div>
+<div class="terminal__line" style="animation-delay:1.1s">&nbsp;</div>
+<div class="terminal__line" style="animation-delay:1.2s"><span class="t-label">CONSTRAINTS:</span></div>
+<div class="terminal__line" style="animation-delay:1.3s"><span class="t-dim">  - Convex useQuery for data — no polling, no SWR</span></div>
+<div class="terminal__line" style="animation-delay:1.4s"><span class="t-dim">  - Clerk useUser() for auth — never roll custom auth</span></div>
+<div class="terminal__line" style="animation-delay:1.5s"><span class="t-dim">  - Max 150 lines per component file</span></div>
+<div class="terminal__line" style="animation-delay:1.6s">&nbsp;</div>
+<div class="terminal__line" style="animation-delay:1.7s"><span class="t-label">FORMAT:</span></div>
+<div class="terminal__line" style="animation-delay:1.8s"><span class="t-dim">  1. app/settings/billing/page.tsx (server wrapper)</span></div>
+<div class="terminal__line" style="animation-delay:1.9s"><span class="t-dim">  2. components/billing/PlanSelector.tsx (client)</span></div>
+<div class="terminal__line" style="animation-delay:2.0s"><span class="t-dim">  3. convex/subscriptions.ts (query + mutation)</span></div>
+<div class="terminal__line" style="animation-delay:2.1s">&nbsp;</div>
+<div class="terminal__line" style="animation-delay:2.2s"><span class="t-label">FAILURE CONDITIONS:</span></div>
+<div class="terminal__line" style="animation-delay:2.3s"><span class="t-red">  ✗ useState for subscription data</span></div>
+<div class="terminal__line" style="animation-delay:2.4s"><span class="t-red">  ✗ Any component > 150 lines</span></div>
+<div class="terminal__line" style="animation-delay:2.5s"><span class="t-red">  ✗ Missing loading or error states</span></div>
+<div class="terminal__line" style="animation-delay:2.6s">&nbsp;</div>
+<div class="terminal__line" style="animation-delay:2.8s"><span class="t-green">✓ Contract enforced — Claude builds exactly what you mean.</span></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 01 — The Problem -->
+  <section class="section" id="problem">
+    <div class="section__label">
+      <span class="section__label-num">01</span> The Problem
+    </div>
+    <h2 class="section__title">Vibe prompts produce vibe code.</h2>
+    <p class="section__text">Claude is confident. It builds fast, commits to choices, and ships complete output. The problem: "Add a subscription system" contains zero signal about your stack, structure, or success criteria. Claude guesses — usually wrong.</p>
+
+    <div class="problem-grid">
+      <div class="problem-card">
+        <div class="problem-card__icon">&#x1F914;</div>
+        <div class="problem-card__title">Wrong Stack</div>
+        <div class="problem-card__desc">Claude picks SWR when you use Convex. useEffect when you need server components. Beautifully wrong.</div>
+      </div>
+      <div class="problem-card">
+        <div class="problem-card__icon">&#x1F4E6;</div>
+        <div class="problem-card__title">Surprise Dependencies</div>
+        <div class="problem-card__desc">New libraries installed mid-task. Packages you didn't ask for, don't audit, and now have to remove.</div>
+      </div>
+      <div class="problem-card">
+        <div class="problem-card__icon">&#x1F6A7;</div>
+        <div class="problem-card__title">Structure Drift</div>
+        <div class="problem-card__desc">800-line god-components when you needed three small files. Monolith when you needed modules.</div>
+      </div>
+      <div class="problem-card">
+        <div class="problem-card__icon">&#x1F504;</div>
+        <div class="problem-card__title">Revert Cycles</div>
+        <div class="problem-card__desc">Undo, re-prompt, repeat. ~1 in 3 generations gets reverted. Each round costs tokens and time.</div>
+      </div>
+    </div>
+
+    <div class="before-after">
+      <div class="before-after__tabs">
+        <button class="before-after__tab active" data-panel="before">Vibe Prompt</button>
+        <button class="before-after__tab" data-panel="after">Prompt Contract</button>
+      </div>
+      <div class="before-after__panel active" id="panel-before">
+<code><span class="line-dim">Add a subscription system to the app</span>
+
+<span class="line-fail">→ Claude installs stripe, swr, and react-query</span>
+<span class="line-fail">→ Creates a 640-line god-component</span>
+<span class="line-fail">→ Uses useEffect for data fetching</span>
+<span class="line-fail">→ No error states, no loading states</span>
+<span class="line-fail">→ Revert. Re-prompt. Repeat.</span></code>
+      </div>
+      <div class="before-after__panel" id="panel-after">
+<code><span class="line-dim">Add a subscription system to the app</span>
+
+<span class="line-label">GOAL:</span> <span class="line-pass">Users subscribe to 3 tiers, see billing on /settings/billing.</span>
+<span class="line-label">CONSTRAINTS:</span> <span class="line-pass">Convex useQuery, Clerk auth, max 150 lines/file.</span>
+<span class="line-label">FORMAT:</span> <span class="line-pass">billing/page.tsx + PlanSelector.tsx + convex/subscriptions.ts</span>
+<span class="line-label">FAILURE:</span> <span class="line-pass">useState for data, no error states, any file > 150 lines.</span>
+
+<span class="line-pass">→ Claude builds exactly what you specified. First try.</span></code>
+      </div>
+      <div class="before-after__meta">
+        <span>Prompt comparison example</span>
+        <span class="improvement">~1 in 10 reverts vs 1 in 3</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 — The 4 Components -->
+  <section class="section" id="components">
+    <div class="section__label">
+      <span class="section__label-num">02</span> The 4 Components
+    </div>
+    <h2 class="section__title">Four walls. Zero guessing.</h2>
+    <p class="section__text">Every Prompt Contract has exactly four components. Each answers one question Claude cannot answer without you.</p>
+
+    <div class="components-grid">
+      <div class="component-card">
+        <div class="component-card__num">1</div>
+        <div class="component-card__name">GOAL</div>
+        <div class="component-card__question">What does done look like?</div>
+        <div class="component-card__desc">State the exact success condition, not the task. If you can't verify success in under 60 seconds, the goal needs tightening.</div>
+        <div class="component-card__fail">Without it: Claude wanders toward "done enough."</div>
+      </div>
+      <div class="component-card">
+        <div class="component-card__num">2</div>
+        <div class="component-card__name">CONSTRAINTS</div>
+        <div class="component-card__question">What can't be crossed?</div>
+        <div class="component-card__desc">Hard boundaries: stack, patterns, forbidden approaches. "Use best practices" is a vibe. "Convex useQuery only — no polling, no SWR" is a wall.</div>
+        <div class="component-card__fail">Without it: Claude reinvents your stack.</div>
+      </div>
+      <div class="component-card">
+        <div class="component-card__num">3</div>
+        <div class="component-card__name">FORMAT</div>
+        <div class="component-card__question">What structure do I hand back?</div>
+        <div class="component-card__desc">Exact file paths and types. Without format, Claude optimizes for speed — you get an 800-line god-component instead of three small files.</div>
+        <div class="component-card__fail">Without it: Claude optimizes for speed, not maintainability.</div>
+      </div>
+      <div class="component-card">
+        <div class="component-card__num">4</div>
+        <div class="component-card__name">FAILURE CONDITIONS</div>
+        <div class="component-card__question">What breaks the contract?</div>
+        <div class="component-card__desc">The most skipped component and the highest-value one. Claude responds to explicit failure definitions like a production alert. Negative targets focus output sharply.</div>
+        <div class="component-card__fail">Without it: Claude guesses what "bad" looks like.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 — Template -->
+  <section class="section" id="template">
+    <div class="section__label">
+      <span class="section__label-num">03</span> The Template
+    </div>
+    <h2 class="section__title">Copy. Fill in. Ship.</h2>
+    <p class="section__text">The complete Prompt Contract template. Takes 60 seconds to fill. Saves 45 minutes of reverts.</p>
+
+    <div class="code-block">
+      <div class="code-block__header">
+        <span>Prompt Contract Template</span>
+        <button class="code-block__copy" data-code="[Task description]
+
+GOAL: [Exact success metric — what does &quot;done&quot; look like?]
+
+CONSTRAINTS:
+- [Hard boundary #1 — specific stack/library requirement]
+- [Hard boundary #2 — forbidden approach]
+- [Hard boundary #3 — file size or scope limit]
+
+FORMAT:
+1. [File 1 path + type]
+2. [File 2 path + type]
+3. [Expected return shape if applicable]
+
+FAILURE CONDITIONS:
+- [Unacceptable output #1]
+- [Unacceptable output #2]
+- [Unacceptable output #3]" onclick="copyCode(this)">Copy</button>
+      </div>
+      <div class="code-block__body"><code><span class="comment">[Task description]</span>
+
+<span class="label">GOAL:</span> <span class="value">[Exact success metric — what does "done" look like?]</span>
+
+<span class="label">CONSTRAINTS:</span>
+<span class="comment">- [Hard boundary #1 — specific stack/library requirement]</span>
+<span class="comment">- [Hard boundary #2 — forbidden approach]</span>
+<span class="comment">- [Hard boundary #3 — file size or scope limit]</span>
+
+<span class="label">FORMAT:</span>
+<span class="comment">1. [File 1 path + type]</span>
+<span class="comment">2. [File 2 path + type]</span>
+<span class="comment">3. [Expected return shape if applicable]</span>
+
+<span class="label">FAILURE CONDITIONS:</span>
+<span class="comment">- [Unacceptable output #1]</span>
+<span class="comment">- [Unacceptable output #2]</span>
+<span class="comment">- [Unacceptable output #3]</span></code></div>
+    </div>
+  </section>
+
+  <!-- 04 — Real-World Impact -->
+  <section class="section" id="impact">
+    <div class="section__label">
+      <span class="section__label-num">04</span> Real-World Impact
+    </div>
+    <h2 class="section__title">Measurable improvement.</h2>
+    <p class="section__text">Prompt Contracts don't just feel better — they produce measurable output quality improvements across every metric that matters.</p>
+
+    <div class="impact-list">
+      <div class="impact-item">
+        <div class="impact-item__header">
+          <span class="impact-item__label">Revert Rate Reduction (1 in 3 → 1 in 10)</span>
+          <span class="impact-item__value">~70% fewer reverts</span>
+        </div>
+        <div class="impact-item__bar">
+          <div class="impact-item__fill impact-item__fill--green" data-width="70"></div>
+        </div>
+        <div class="impact-item__desc">Contracts eliminate guessing — Claude knows what "wrong" looks like before it starts</div>
+      </div>
+      <div class="impact-item">
+        <div class="impact-item__header">
+          <span class="impact-item__label">Rounds to Usable Code (3 avg → 1.2 avg)</span>
+          <span class="impact-item__value">~60% fewer iterations</span>
+        </div>
+        <div class="impact-item__bar">
+          <div class="impact-item__fill impact-item__fill--green" data-width="60"></div>
+        </div>
+        <div class="impact-item__desc">FAILURE CONDITIONS focus Claude like a production alert — ambiguity is resolved before generation</div>
+      </div>
+      <div class="impact-item">
+        <div class="impact-item__header">
+          <span class="impact-item__label">CLAUDE.md Violations (with session handshake)</span>
+          <span class="impact-item__value">near zero</span>
+        </div>
+        <div class="impact-item__bar">
+          <div class="impact-item__fill impact-item__fill--amber" data-width="95"></div>
+        </div>
+        <div class="impact-item__desc">Permanent CLAUDE.md constraints + session handshake keep every session aligned</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 — How It Works -->
+  <section class="section" id="how">
+    <div class="section__label">
+      <span class="section__label-num">05</span> How It Works
+    </div>
+    <h2 class="section__title">Install once. Contract every session.</h2>
+
+    <div class="steps">
+      <div class="step">
+        <div class="step__num">1</div>
+        <div class="step__content">
+          <div class="step__title">Install the plugin</div>
+          <div class="step__desc">Two commands in your terminal. The skill activates automatically in every Claude Code session.</div>
+          <div class="code-block">
+            <div class="code-block__header"><span>Terminal</span></div>
+            <div class="code-block__body"><code><span class="comment"># Add the marketplace</span>
+<span class="command">claude plugin marketplace add silvesterdivas/prompt-contracts</span>
+
+<span class="comment"># Install the plugin</span>
+<span class="command">claude plugin install prompt-contracts@prompt-contracts-marketplace</span></code></div>
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step__num">2</div>
+        <div class="step__content">
+          <div class="step__title">Add permanent constraints to CLAUDE.md</div>
+          <div class="step__desc">Create a CLAUDE.md in your project root. Stack rules, forbidden patterns, file size limits — anything that applies every session belongs here. This is your standing Prompt Contract.</div>
+          <div class="code-block">
+            <div class="code-block__header"><span>CLAUDE.md</span></div>
+            <div class="code-block__body"><code><span class="label">## Stack (non-negotiable)</span>
+<span class="comment">- Convex useQuery for all data — no polling, no SWR</span>
+<span class="comment">- Clerk for auth — never roll custom auth</span>
+<span class="comment">- Tailwind only — no CSS modules, no styled-components</span>
+
+<span class="label">## Hard Rules</span>
+<span class="comment">- Max 150 lines per component file</span>
+<span class="comment">- No new npm packages without asking first</span>
+<span class="comment">- Server components by default, client only for interactivity</span></code></div>
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step__num">3</div>
+        <div class="step__content">
+          <div class="step__title">Write a contract before any non-trivial task</div>
+          <div class="step__desc">Invoke <code>/prompt-contracts</code> to get the template. Fill in GOAL, CONSTRAINTS, FORMAT, and FAILURE CONDITIONS. Skip for single-line fixes and typos. Use for anything that touches more than one file.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step__num">4</div>
+        <div class="step__content">
+          <div class="step__title">Prompts get shorter over time</div>
+          <div class="step__desc">As CLAUDE.md holds permanent constraints, your per-task contracts shrink to just GOAL and FAILURE CONDITIONS. The system compounds — each session builds on the last.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 — Installation -->
+  <section class="section" id="install">
+    <div class="section__label">
+      <span class="section__label-num">06</span> Installation
+    </div>
+    <h2 class="section__title">Get started now.</h2>
+    <p class="section__text">Two commands. Works with any project. No configuration required.</p>
+
+    <div class="install-section">
+      <div class="code-block">
+        <div class="code-block__header">
+          <span>Terminal</span>
+          <button class="code-block__copy" data-code="claude plugin marketplace add silvesterdivas/prompt-contracts
+claude plugin install prompt-contracts@prompt-contracts-marketplace" onclick="copyCode(this)">Copy</button>
+        </div>
+        <div class="code-block__body"><code><span class="comment"># Add the marketplace</span>
+<span class="command">claude plugin marketplace add silvesterdivas/prompt-contracts</span>
+
+<span class="comment"># Install the plugin</span>
+<span class="command">claude plugin install prompt-contracts@prompt-contracts-marketplace</span></code></div>
+      </div>
+      <p style="margin-top:16px; font-size:0.72rem; color:var(--text-mid); line-height:1.7;">
+        Then invoke <code style="background:var(--paper-dark); padding:2px 6px; font-size:0.68rem;">/prompt-contracts</code> in any session to load the template. Add permanent constraints to your project's CLAUDE.md to activate the standing contract layer.
+      </p>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="footer__left">
+      <span>prompt-contracts v1.0.0</span>
+      <span>&mdash;</span>
+      <span>Built by Silvester Divas</span>
+    </div>
+    <div class="footer__right">
+      <a href="https://github.com/silvesterdivas/prompt-contracts">GitHub</a>
+      <span>MIT License</span>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+function copyCode(btn) {
+  const code = btn.getAttribute('data-code');
+  navigator.clipboard.writeText(code).then(() => {
+    btn.textContent = 'Copied!';
+    btn.classList.add('copied');
+    setTimeout(() => {
+      btn.textContent = 'Copy';
+      btn.classList.remove('copied');
+    }, 2000);
+  });
+}
+
+document.querySelectorAll('a[href^="#"]').forEach(a => {
+  a.addEventListener('click', e => {
+    e.preventDefault();
+    const target = document.querySelector(a.getAttribute('href'));
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+});
+
+const beforeAfterTabs = document.querySelectorAll('.before-after__tab');
+if (beforeAfterTabs.length) {
+  beforeAfterTabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      const container = tab.closest('.before-after');
+      container.querySelectorAll('.before-after__tab').forEach(t => t.classList.remove('active'));
+      container.querySelectorAll('.before-after__panel').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('panel-' + tab.dataset.panel).classList.add('active');
+    });
+  });
+}
+
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('revealed');
+      if (entry.target.id === 'impact') {
+        entry.target.querySelectorAll('.impact-item__fill').forEach((bar, i) => {
+          setTimeout(() => { bar.style.width = bar.dataset.width + '%'; }, i * 200);
+        });
+      }
+      observer.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.15 });
+
+document.querySelectorAll('.section').forEach(s => observer.observe(s));
+
+window.addEventListener('load', () => {
+  setTimeout(() => { document.getElementById('scanLine').classList.add('active'); }, 300);
+});
+</script>
+
+</body>
+</html>
